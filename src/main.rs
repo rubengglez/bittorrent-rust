@@ -16,6 +16,12 @@ use serde_bencode;
 //     }
 // }
 
+#[derive(serde::Deserialize, Debug)]
+struct Data {
+    integer_value: Option<i64>,
+    string_vale: Option<String>,
+}
+
 // Usage: your_program.sh decode "<encoded_value>"
 fn main() {
     let args: Vec<String> = env::args().collect();
@@ -26,12 +32,21 @@ fn main() {
         eprintln!("Logs from your program will appear here!");
 
         let encoded_value = &args[2];
-        let Ok(decoded) = serde_bencode::from_str::<i64>(encoded_value) else {
+        let Ok(decoded) = serde_bencode::from_str::<Data>(encoded_value) else {
             eprintln!("Failed to decode bencoded value: {}", encoded_value);
             return;
         };
 
-        println!("{}", decoded);
+        if decoded.integer_value.is_some() {
+            println!("Decoded integer value: {}", decoded.integer_value.unwrap());
+        } else if decoded.string_vale.is_some() {
+            println!(
+                "Decoded string value: {}",
+                decoded.string_vale.as_ref().unwrap()
+            );
+        } else {
+            println!("Decoded value is empty");
+        }
     } else {
         println!("unknown command: {}", args[1])
     }
