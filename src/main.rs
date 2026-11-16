@@ -41,7 +41,7 @@ fn main() {
 
         let got = decode_bencoded_value(encoded_value);
 
-        println!("Decoded value: {}", got);
+        println!("{}", got);
     } else {
         println!("unknown command: {}", args[1])
     }
