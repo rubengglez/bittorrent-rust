@@ -5,9 +5,6 @@ use serde_bencode;
 fn decode_bencoded_value(encoded_value: &str) -> serde_json::Value {
     let first_char = encoded_value.chars().next().unwrap();
 
-   // println!("First character: {}", first_char);
-
-
     if first_char.is_alphabetic() {
         if first_char == 'i' {
             let number = serde_bencode::from_str::<i64>(encoded_value).unwrap();
