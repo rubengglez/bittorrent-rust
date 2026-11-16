@@ -1,45 +1,38 @@
-use std::{env, println};
+use std::env;
 
-use serde_bencode;
+use anyhow::{bail, Context, Result};
+use serde_bencode::value::Value as BValue;
+use serde_json::Value as JValue;
 
-fn decode_bencoded_value(encoded_value: &str) -> serde_json::Value {
-    let first_char = encoded_value.chars().next().unwrap();
+fn decode_bencoded_value(encoded: &str) -> Result<JValue> {
+    let value: BValue = serde_bencode::from_str(encoded)
+        .with_context(|| format!("invalid bencode: {encoded}"))?;
+    Ok(to_json(value))
+}
 
-    if first_char.is_alphabetic() {
-        if first_char == 'i' {
-            let number = serde_bencode::from_str::<i64>(encoded_value).unwrap();
-            return serde_json::Value::Number(number.into()); 
-        }
-        return serde_json::Value::String(
-            serde_bencode::from_str::<String>(encoded_value).unwrap(),
-        );
-    }
-
-    // If encoded_value starts with a digit, it's a number
-    if first_char.is_ascii_digit() {
-        // Example: "5:hello" -> "hello"
-        let colon_index = encoded_value.find(':').unwrap();
-        let number_string = &encoded_value[..colon_index];
-        let number = number_string.parse::<usize>().unwrap();
-        let string = &encoded_value[colon_index + 1..colon_index + 1 + number];
-        serde_json::Value::String(string.to_string())
-    } else {
-        panic!("Unhandled encoded value: {}", encoded_value)
+fn to_json(value: BValue) -> JValue {
+    match value {
+        BValue::Bytes(b) => JValue::String(String::from_utf8_lossy(&b).into_owned()),
+        BValue::Int(i) => JValue::Number(i.into()),
+        BValue::List(items) => JValue::Array(items.into_iter().map(to_json).collect()),
+        BValue::Dict(map) => JValue::Object(
+            map.into_iter()
+                .map(|(k, v)| (String::from_utf8_lossy(&k).into_owned(), to_json(v)))
+                .collect(),
+        ),
     }
 }
 
 // Usage: your_program.sh decode "<encoded_value>"
-fn main() {
+fn main() -> Result<()> {
     let args: Vec<String> = env::args().collect();
-    let command = &args[1];
-
-    if command == "decode" {
-        let encoded_value = &args[2];
-
-        let got = decode_bencoded_value(encoded_value);
-
-        println!("{}", got);
-    } else {
-        println!("unknown command: {}", args[1])
+    match args.get(1).map(String::as_str) {
+        Some("decode") => {
+            let encoded = args.get(2).context("missing <encoded_value>")?;
+            println!("{}", decode_bencoded_value(encoded)?);
+        }
+        Some(cmd) => bail!("unknown command: {cmd}"),
+        None => bail!("usage: <command> [args]"),
     }
+    Ok(())
 }
