@@ -2,6 +2,8 @@ mod bencode;
 mod cli;
 mod torrent;
 
+use std::println;
+
 use anyhow::Result;
 use clap::Parser;
 
@@ -19,6 +21,7 @@ fn main() -> Result<()> {
             let torrent: Torrent = Torrent::try_from(torrent)?;
             println!("Tracker URL: {}", torrent.tracker_url());
             println!("Length: {}", torrent.info.total_length());
+            println!("Info Hash: {}", torrent.info.get_hash());
         }
     }
     Ok(())

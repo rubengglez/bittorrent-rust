@@ -1,7 +1,7 @@
-use std::path::PathBuf;
+use std::{hash::Hash, path::PathBuf};
 
 use anyhow::{Context, Result};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_bytes::ByteBuf;
 
 /// A parsed `.torrent` metainfo file. Only the fields the program reads are
@@ -14,7 +14,7 @@ pub struct Torrent {
 }
 
 #[allow(dead_code)]
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, Hash, PartialEq, Eq, Serialize)]
 pub struct Info {
     pub name: String,
     pub pieces: ByteBuf,
@@ -28,7 +28,7 @@ pub struct Info {
     pub files: Option<Vec<TorrentFile>>,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, Hash, PartialEq, Eq, Serialize)]
 pub struct TorrentFile {
     pub length: i64,
 }
@@ -58,5 +58,19 @@ impl Info {
             (None, Some(files)) => files.iter().map(|f| f.length).sum(),
             (None, None) => 0,
         }
+    }
+
+    pub fn get_hash(&self) -> String {
+        use sha1::{Digest, Sha1};
+
+        let mut hasher = Sha1::new();
+
+        let bencoded = serde_bencode::to_bytes(&self).context("failed to encode info dict").unwrap();
+        hasher.update(&bencoded);
+        hasher
+            .finalize()
+            .iter()
+            .map(|b| format!("{:02x}", b))
+            .collect()
     }
 }
