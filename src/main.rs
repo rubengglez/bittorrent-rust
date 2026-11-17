@@ -21,7 +21,7 @@ fn main() -> Result<()> {
             let torrent: Torrent = Torrent::try_from(torrent)?;
             println!("Tracker URL: {}", torrent.tracker_url());
             println!("Length: {}", torrent.info.total_length());
-            println!("Info Hash: {}", torrent.info.get_hash());
+            println!("Info Hash: {}", torrent.info.get_hash()?);
         }
     }
     Ok(())

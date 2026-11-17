@@ -60,17 +60,13 @@ impl Info {
         }
     }
 
-    pub fn get_hash(&self) -> String {
+    pub fn get_hash(&self) -> Result<String> {
         use sha1::{Digest, Sha1};
 
         let mut hasher = Sha1::new();
 
-        let bencoded = serde_bencode::to_bytes(&self).context("failed to encode info dict").unwrap();
+        let bencoded = serde_bencode::to_bytes(&self).context("failed to encode info dict")?;
         hasher.update(&bencoded);
-        hasher
-            .finalize()
-            .iter()
-            .map(|b| format!("{:02x}", b))
-            .collect()
+        Ok(hex::encode(hasher.finalize()))
     }
 }
