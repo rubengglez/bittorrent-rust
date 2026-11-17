@@ -1,0 +1,24 @@
+use std::path::PathBuf;
+
+use clap::{Parser, Subcommand};
+
+#[derive(Debug, Parser)]
+#[command(name = "your_program", about = "A BitTorrent client")]
+pub struct Cli {
+    #[command(subcommand)]
+    pub command: Command,
+}
+
+#[derive(Debug, Subcommand)]
+pub enum Command {
+    /// Decode a bencoded value and print it as JSON.
+    Decode {
+        /// The bencoded value to decode.
+        encoded_value: String,
+    },
+    /// Print tracker URL and total length of a torrent file.
+    Info {
+        /// Path to a .torrent file.
+        torrent: PathBuf,
+    },
+}
