@@ -22,6 +22,11 @@ fn main() -> Result<()> {
             println!("Tracker URL: {}", torrent.tracker_url());
             println!("Length: {}", torrent.info.total_length());
             println!("Info Hash: {}", torrent.info.get_hash()?);
+            println!("Piece Length: {}", torrent.info.piece_length);
+            println!("Piece Hashes:");
+            for piece in torrent.info.pieces.chunks(20) {
+                println!("{}", hex::encode(piece));
+            }
         }
     }
     Ok(())
