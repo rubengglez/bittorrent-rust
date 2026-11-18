@@ -69,4 +69,8 @@ impl Info {
         hasher.update(&bencoded);
         Ok(hex::encode(hasher.finalize()))
     }
+
+    pub fn piece(&self) -> impl Iterator<Item = String> {
+        self.pieces.chunks(20).map(hex::encode)
+    }
 }

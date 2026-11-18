@@ -24,8 +24,8 @@ fn main() -> Result<()> {
             println!("Info Hash: {}", torrent.info.get_hash()?);
             println!("Piece Length: {}", torrent.info.piece_length);
             println!("Piece Hashes:");
-            for piece in torrent.info.pieces.chunks(20) {
-                println!("{}", hex::encode(piece));
+            for piece in torrent.info.piece() {
+                println!("{}", piece);
             }
         }
     }
