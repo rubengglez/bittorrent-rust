@@ -21,4 +21,8 @@ pub enum Command {
         /// Path to a .torrent file.
         torrent: PathBuf,
     },
+    Peers {
+        /// Path to a .torrent file.
+        torrent: PathBuf,
+    },
 }

@@ -1,6 +1,8 @@
 mod bencode;
 mod cli;
+mod client;
 mod torrent;
+mod types;
 
 use std::println;
 
@@ -10,7 +12,8 @@ use clap::Parser;
 use cli::{Cli, Command};
 use torrent::Torrent;
 
-fn main() -> Result<()> {
+#[tokio::main]
+async fn main() -> Result<()> {
     let cli = Cli::parse();
     match cli.command {
         Command::Decode { encoded_value } => {
@@ -26,6 +29,13 @@ fn main() -> Result<()> {
             println!("Piece Hashes:");
             for piece in torrent.info.piece() {
                 println!("{}", piece);
+            }
+        }
+        Command::Peers { torrent } => {
+            let torrent: Torrent = Torrent::try_from(torrent)?;
+            let peers = torrent.get_peers().await?;
+            for peer in peers {
+                println!("{}", peer);
             }
         }
     }
