@@ -25,4 +25,10 @@ pub enum Command {
         /// Path to a .torrent file.
         torrent: PathBuf,
     },
+    Handshake {
+        /// Path to a .torrent file.
+        torrent: PathBuf,
+        /// ID and Port address ip:port
+        peer_ip_addr: String
+    },
 }

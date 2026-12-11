@@ -4,7 +4,7 @@ use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 use serde_bytes::ByteBuf;
 
-use crate::{client::Client, types::Peer};
+use crate::{client::Client, types::{Peer, PEER_ID}};
 
 /// The parts of the tracker's bencoded announce response that we use.
 #[derive(Debug, Deserialize)]
@@ -56,7 +56,7 @@ impl Torrent {
 
         let params = [
             ("info_hash", percent_encode(&self.info.hash()?)),
-            ("peer_id", percent_encode(PEER_ID.as_bytes())),
+            ("peer_id", percent_encode(&PEER_ID)),
             ("port", "6881".to_string()),
             ("uploaded", "0".to_string()),
             ("downloaded", "0".to_string()),
@@ -96,8 +96,6 @@ impl Torrent {
 }
 
 /// Our client's peer ID. Must be exactly 20 bytes.
-const PEER_ID: &str = "-CF0001-123456789012";
-
 /// Percent-encodes every byte that is not an RFC 3986 unreserved character.
 fn percent_encode(bytes: &[u8]) -> String {
     let mut out = String::with_capacity(bytes.len() * 3);

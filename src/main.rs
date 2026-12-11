@@ -6,11 +6,17 @@ mod types;
 
 use std::println;
 
-use anyhow::Result;
+use anyhow::{ensure, Result};
 use clap::Parser;
 
 use cli::{Cli, Command};
+use tokio::{
+    io::{AsyncReadExt, AsyncWriteExt},
+    net::TcpStream,
+};
 use torrent::Torrent;
+
+use crate::types::{Handshake, HANDSHAKE_LEN};
 
 #[tokio::main]
 async fn main() -> Result<()> {
@@ -37,6 +43,21 @@ async fn main() -> Result<()> {
             for peer in peers {
                 println!("{}", peer);
             }
+        }
+        Command::Handshake { peer_ip_addr, torrent } => {
+            let torrent: Torrent = Torrent::try_from(torrent)?;
+            let hash = torrent.info.hash()?;
+            let mut stream = TcpStream::connect(peer_ip_addr).await?;
+
+            stream.write_all(&Handshake::new(hash).to_bytes()).await?;
+            stream.flush().await?;
+
+            let mut buf = [0u8; HANDSHAKE_LEN];
+            stream.read_exact(&mut buf).await?;
+            let response = Handshake::try_from(&buf)?;
+            ensure!(response.info_hash == hash, "peer responded with a different info hash");
+
+            println!("Peer ID: {}", hex::encode(response.peer_id));
         }
     }
     Ok(())
