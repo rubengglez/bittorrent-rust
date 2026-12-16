@@ -1,6 +1,6 @@
 use std::fmt::{self, Display};
 
-use anyhow::{ensure, Result};
+use anyhow::{Result, ensure};
 
 /// Our peer ID, sent in the handshake and to trackers. Must be exactly 20 bytes.
 pub const PEER_ID: [u8; 20] = *b"-CF0001-123456789012";
@@ -69,6 +69,98 @@ impl Display for Handshake {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MessageId {
+    Choke = 0,
+    Unchoke = 1,
+    Interested = 2,
+    NotInterested = 3,
+    Have = 4,
+    Bitfield = 5,
+    Request = 6,
+    Piece = 7,
+    Cancel = 8,
+}
+
+/// A length-delimited peer wire message (the length prefix is handled by the framing code).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PeerMessage {
+    id: MessageId,
+    payload: Vec<u8>,
+}
+
+impl PeerMessage {
+    pub fn new(id: MessageId, payload: Vec<u8>) -> Self {
+        Self { id, payload }
+    }
+
+    pub fn request(index: u32, begin: u32, length: u32) -> Self {
+        let mut payload = Vec::with_capacity(12);
+        payload.extend_from_slice(&index.to_be_bytes());
+        payload.extend_from_slice(&begin.to_be_bytes());
+        payload.extend_from_slice(&length.to_be_bytes());
+        Self::new(MessageId::Request, payload)
+    }
+
+    pub fn to_bytes(&self) -> Vec<u8> {
+        let length = (1 + self.payload.len()) as u32;
+        let mut bytes = Vec::with_capacity(4 + 1 + self.payload.len());
+        bytes.extend_from_slice(&length.to_be_bytes());
+        bytes.push(self.id as u8);
+        bytes.extend_from_slice(&self.payload);
+        bytes
+    }
+
+    pub fn piece_block(&self) -> Result<(u32, u32, &[u8])> {
+        ensure!(self.id == MessageId::Piece, "expected piece message, got {:?}", self.id);
+        ensure!(self.payload.len() >= 8, "piece message payload too short");
+        let index = u32::from_be_bytes(self.payload[0..4].try_into()?);
+        let begin = u32::from_be_bytes(self.payload[4..8].try_into()?);
+        Ok((index, begin, &self.payload[8..]))
+    }
+
+    pub fn is_bitfield(&self) -> bool {
+        self.id == MessageId::Bitfield
+    }
+
+    pub fn is_unchoke(&self) -> bool {
+        self.id == MessageId::Unchoke
+    }
+
+    pub fn id(&self) -> MessageId {
+        self.id
+    }
+
+    pub fn payload(&self) -> &[u8] {
+        &self.payload
+    }
+}
+
+impl TryFrom<&[u8]> for PeerMessage {
+    type Error = anyhow::Error;
+
+    /// Parses the message body: the id byte followed by the payload. The length prefix must
+    /// already have been stripped.
+    fn try_from(body: &[u8]) -> Result<Self> {
+        ensure!(!body.is_empty(), "empty peer message body");
+
+        let id = match body[0] {
+            0 => MessageId::Choke,
+            1 => MessageId::Unchoke,
+            2 => MessageId::Interested,
+            3 => MessageId::NotInterested,
+            4 => MessageId::Have,
+            5 => MessageId::Bitfield,
+            6 => MessageId::Request,
+            7 => MessageId::Piece,
+            8 => MessageId::Cancel,
+            _ => anyhow::bail!("unknown message ID {}", body[0]),
+        };
+
+        Ok(Self::new(id, body[1..].to_vec()))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -89,5 +181,32 @@ mod tests {
         let mut bytes = Handshake::new([0; 20]).to_bytes();
         bytes[1] = b'X';
         assert!(Handshake::try_from(&bytes).is_err());
+    }
+
+    #[test]
+    fn request_encodes_index_begin_length() {
+        let msg = PeerMessage::request(4, 0x4000, 0x4000);
+        assert_eq!(
+            msg.to_bytes(),
+            [
+                0, 0, 0, 13, 6, // length (1 + 12) and id
+                0, 0, 0, 4, // index
+                0, 0, 0x40, 0, // begin
+                0, 0, 0x40, 0, // length
+            ]
+        );
+    }
+
+    #[test]
+    fn parses_piece_block() {
+        let body = [7, 0, 0, 0, 2, 0, 0, 0, 16, 0xaa, 0xbb];
+        let msg = PeerMessage::try_from(&body[..]).unwrap();
+        let (index, begin, block) = msg.piece_block().unwrap();
+        assert_eq!((index, begin, block), (2, 16, &[0xaa, 0xbb][..]));
+    }
+
+    #[test]
+    fn rejects_unknown_message_id() {
+        assert!(PeerMessage::try_from(&[42u8][..]).is_err());
     }
 }

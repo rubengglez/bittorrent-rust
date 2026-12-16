@@ -31,4 +31,14 @@ pub enum Command {
         /// ID and Port address ip:port
         peer_ip_addr: String
     },
+    #[command(name = "download_piece")]
+    DownloadPiece {
+        /// Path to a .torrent file.
+        torrent: PathBuf,
+        /// Path to the file to download the piece into.
+        #[arg(long, short='o')]
+        output: PathBuf,
+        /// Piece index to download.
+        piece_index: u32,
+    },
 }

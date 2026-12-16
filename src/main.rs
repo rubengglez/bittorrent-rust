@@ -3,20 +3,13 @@ mod cli;
 mod client;
 mod torrent;
 mod types;
+mod use_cases;
 
-use std::println;
-
-use anyhow::{ensure, Result};
+use anyhow::Result;
 use clap::Parser;
 
 use cli::{Cli, Command};
-use tokio::{
-    io::{AsyncReadExt, AsyncWriteExt},
-    net::TcpStream,
-};
 use torrent::Torrent;
-
-use crate::types::{Handshake, HANDSHAKE_LEN};
 
 #[tokio::main]
 async fn main() -> Result<()> {
@@ -44,20 +37,21 @@ async fn main() -> Result<()> {
                 println!("{}", peer);
             }
         }
-        Command::Handshake { peer_ip_addr, torrent } => {
+        Command::Handshake {
+            peer_ip_addr,
+            torrent,
+        } => {
             let torrent: Torrent = Torrent::try_from(torrent)?;
-            let hash = torrent.info.hash()?;
-            let mut stream = TcpStream::connect(peer_ip_addr).await?;
-
-            stream.write_all(&Handshake::new(hash).to_bytes()).await?;
-            stream.flush().await?;
-
-            let mut buf = [0u8; HANDSHAKE_LEN];
-            stream.read_exact(&mut buf).await?;
-            let response = Handshake::try_from(&buf)?;
-            ensure!(response.info_hash == hash, "peer responded with a different info hash");
-
-            println!("Peer ID: {}", hex::encode(response.peer_id));
+            use_cases::handshake::handshake(&torrent, peer_ip_addr).await?;
+        }
+        Command::DownloadPiece {
+            torrent,
+            output: file_to_download,
+            piece_index,
+        } => {
+            let torrent: Torrent = Torrent::try_from(torrent)?;
+            use_cases::download_piece::download_piece(&torrent, file_to_download, piece_index)
+                .await?;
         }
     }
     Ok(())

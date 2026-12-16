@@ -1,6 +1,6 @@
 use std::{hash::Hash, net::Ipv4Addr, path::PathBuf};
 
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, ensure};
 use serde::{Deserialize, Serialize};
 use serde_bytes::ByteBuf;
 
@@ -95,7 +95,6 @@ impl Torrent {
     }
 }
 
-/// Our client's peer ID. Must be exactly 20 bytes.
 /// Percent-encodes every byte that is not an RFC 3986 unreserved character.
 fn percent_encode(bytes: &[u8]) -> String {
     let mut out = String::with_capacity(bytes.len() * 3);
@@ -147,5 +146,37 @@ impl Info {
 
     pub fn piece(&self) -> impl Iterator<Item = String> {
         self.pieces.chunks(20).map(hex::encode)
+    }
+
+    /// Number of pieces, one 20-byte SHA-1 per piece in `pieces`.
+    pub fn num_pieces(&self) -> usize {
+        self.pieces.len() / 20
+    }
+
+    /// Expected SHA-1 of the piece at `index`.
+    pub fn piece_hash(&self, index: u32) -> Result<[u8; 20]> {
+        ensure!(
+            (index as usize) < self.num_pieces(),
+            "piece index {} out of range (torrent has {} pieces)",
+            index,
+            self.num_pieces()
+        );
+        let start = index as usize * 20;
+        Ok(self.pieces[start..start + 20].try_into()?)
+    }
+
+    /// Size in bytes of the piece at `index`. Every piece is `piece_length` long except
+    /// the last, which holds whatever is left of the total length.
+    pub fn piece_size(&self, index: u32) -> Result<u32> {
+        ensure!(
+            (index as usize) < self.num_pieces(),
+            "piece index {} out of range (torrent has {} pieces)",
+            index,
+            self.num_pieces()
+        );
+        ensure!(self.piece_length > 0, "invalid piece length {}", self.piece_length);
+        let start = index as i64 * self.piece_length;
+        let size = self.piece_length.min(self.total_length() - start);
+        Ok(u32::try_from(size).context("piece size does not fit in u32")?)
     }
 }
