@@ -52,6 +52,13 @@ async fn main() -> Result<()> {
             let torrent: Torrent = Torrent::try_from(torrent)?;
             use_cases::download_piece::download_piece(&torrent, file_to_download, piece_index)
                 .await?;
+        },
+        Command::Download {
+            torrent,
+            output: file_to_download,
+        } => {
+            let torrent: Torrent = Torrent::try_from(torrent)?;
+            use_cases::download::download(&torrent, file_to_download).await?;
         }
     }
     Ok(())
