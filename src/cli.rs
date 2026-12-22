@@ -38,8 +38,6 @@ pub enum Command {
         /// Path to the file to download the piece into.
         #[arg(long, short = 'o')]
         output: PathBuf,
-        /// Piece index to download.
-        #[arg(long, short = 'p')]
         piece_index: u32,
     },
     Download {
