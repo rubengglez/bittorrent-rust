@@ -25,18 +25,39 @@ pub async fn download(torrent: &Torrent, file_where_save: PathBuf) -> Result<()>
     let peers = torrent.get_peers().await?;
     ensure!(!peers.is_empty(), "no peers found");
 
+    let pieces = torrent.info.num_pieces();
+    let mut file = tokio::fs::File::create(&file_where_save)
+        .await
+        .with_context(|| format!("failed to create {}", file_where_save.display()))?;
+
     let mut last_error = None;
+    let mut number_pieces_downloaded = 0;
     for peer in peers {
         let addr = peer.to_string();
 
-        let pieces = torrent.info.num_pieces();
-        let mut file = tokio::fs::File::create(&file_where_save)
-            .await
-            .with_context(|| format!("failed to create {}", file_where_save.display()))?;
+        if number_pieces_downloaded >= pieces {
+            break;
+        }
+
+        let (mut reader, mut writer) = handshake(torrent, addr.clone()).await?;
+
+        let _ = expect(&mut reader, "bitfield", |m| m.is_bitfield()).await?;
+
+        send(
+            &mut writer,
+            &PeerMessage::new(MessageId::Interested, vec![]),
+        )
+        .await?;
+        expect(&mut reader, "unchoke", |m| m.is_unchoke()).await?;
 
         for piece_index in 0..pieces as u32 {
             let piece_size = torrent.info.piece_size(piece_index)?;
             let expected_hash = torrent.info.piece_hash(piece_index)?;
+
+            println!(
+                "Downloading piece {} from peer {} and has hash {:?}",
+                piece_index, addr, expected_hash
+            );
 
             match download_from_peer(
                 torrent,
@@ -44,6 +65,8 @@ pub async fn download(torrent: &Torrent, file_where_save: PathBuf) -> Result<()>
                 piece_index,
                 piece_size,
                 &expected_hash,
+                &mut reader,
+                &mut writer,
             )
             .await
             {
@@ -51,6 +74,20 @@ pub async fn download(torrent: &Torrent, file_where_save: PathBuf) -> Result<()>
                     file.write_all(&data).await.with_context(|| {
                         format!("failed to write {}", file_where_save.display())
                     })?;
+                    println!(
+                        "Wrote piece {} to {}",
+                        piece_index,
+                        file_where_save.display()
+                    );
+                    file.flush().await.with_context(|| {
+                        format!("failed to flush {}", file_where_save.display())
+                    })?;
+                    println!(
+                        "Flushed piece {} to {}",
+                        piece_index,
+                        file_where_save.display()
+                    );
+                    number_pieces_downloaded += 1;
                 }
                 Err(err) => {
                     eprintln!("peer {} failed: {:#}", addr, err);
@@ -69,39 +106,31 @@ pub async fn download(torrent: &Torrent, file_where_save: PathBuf) -> Result<()>
 
 /// Downloads one piece from one peer and returns it only if its hash matches.
 async fn download_from_peer(
-    torrent: &Torrent,
-    peer_addr: String,
+    _torrent: &Torrent,
+    _peer_addr: String,
     piece_index: u32,
     piece_size: u32,
     expected_hash: &[u8; 20],
+    reader: &mut OwnedReadHalf,
+    writer: &mut OwnedWriteHalf,
 ) -> Result<Vec<u8>> {
-    let (mut reader, mut writer) = handshake(torrent, peer_addr).await?;
-
-    let bitfield = expect(&mut reader, "bitfield", |m| m.is_bitfield()).await?;
-    ensure!(
-        peer_has_piece(bitfield.payload(), piece_index),
-        "peer does not have piece {}",
-        piece_index
-    );
-
-    send(
-        &mut writer,
-        &PeerMessage::new(MessageId::Interested, vec![]),
-    )
-    .await?;
-    expect(&mut reader, "unchoke", |m| m.is_unchoke()).await?;
+    // let bitfield = expect(reader, "bitfield", |m| m.is_bitfield()).await?;
+    /*  ensure!(
+           peer_has_piece(bitfield.payload(), piece_index),
+           "peer does not have piece {}",
+           piece_index
+       );
+    */
+    // send(writer, &PeerMessage::new(MessageId::Interested, vec![])).await?;
+    // expect(reader, "unchoke", |m| m.is_unchoke()).await?;
 
     let mut data = vec![0u8; piece_size as usize];
     let mut begin = 0u32;
     while begin < piece_size {
         let length = BLOCK_SIZE.min(piece_size - begin);
-        send(
-            &mut writer,
-            &PeerMessage::request(piece_index, begin, length),
-        )
-        .await?;
+        send(writer, &PeerMessage::request(piece_index, begin, length)).await?;
 
-        let reply = expect(&mut reader, "piece", |m| m.id() == MessageId::Piece).await?;
+        let reply = expect(reader, "piece", |m| m.id() == MessageId::Piece).await?;
         let (index, offset, block) = reply.piece_block()?;
         ensure!(
             index == piece_index && offset == begin && block.len() == length as usize,
